@@ -391,63 +391,60 @@ textarea.fi{height:130px;resize:vertical}
 
 /* 📱 MASTER MOBILE NAVIGATION & DASHBOARD BREAKPOINTS */
 @media (max-width: 768px) {
-  nav {
+  nav:not(:has(.nav-toggle)) {
     height: auto !important;
     flex-direction: column !important;
     padding: 0.8rem 1rem !important;
     gap: 0.6rem !important;
     position: fixed !important;
   }
-  .brand {
+  nav:not(:has(.nav-toggle)) .brand {
     margin-right: 0 !important;
     justify-content: center !important;
     width: 100% !important;
   }
-  .brand img {
+  nav:not(:has(.nav-toggle)) .brand img {
     width: 38px !important;
     height: 38px !important;
   }
-  .brand b {
+  nav:not(:has(.nav-toggle)) .brand b {
     font-size: 1.35rem !important;
     white-space: normal !important; /* Breaks the strict single-line limit on tiny screens */
     text-align: center !important;
   }
-  .nl {
+  nav:not(:has(.nav-toggle)) .nl {
     gap: 0.4rem !important;
     padding-left: 0 !important;
     justify-content: center !important;
     width: 100% !important;
   }
-  .nb {
+  nav:not(:has(.nav-toggle)) .nb {
     font-size: 0.82rem !important;
     padding: 0.3rem 0.5rem !important;
     white-space: nowrap !important; /* Keeps the individual button text on one line */
   }
   .page {
-padding-top: 130px !important; /* Pushes home content down so it doesn't hide under stacked header */
-}
+    padding-top: 130px !important; /* Pushes home content down so it doesn't hide under stacked header */
+  }
 
-/* 🛑 OVERFLOW FIX FOR THE ARTICLES DROPDOWN MENU */
+  /* 🛑 OVERFLOW FIX FOR THE ARTICLES DROPDOWN MENU */
+  nav:not(:has(.nav-toggle)) .dm {
+    position: absolute !important;
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) translateY(6px) !important;
+    width: 90vw !important;
+    max-width: 340px !important;
+    box-sizing: border-box !important;
+  }
 
-    /* 🛑 OVERFLOW FIX FOR THE ARTICLES DROPDOWN MENU */
-    .dm {
-      position: absolute !important;
-      left: 50% !important;
-      right: auto !important;
-      transform: translateX(-50%) translateY(6px) !important;
-      width: 90vw !important;
-      max-width: 340px !important;
-      box-sizing: border-box !important;
-    }
+  nav:not(:has(.nav-toggle)) .dm.open {
+    transform: translateX(-50%) translateY(0) !important;
+  }
 
-    .dm.open {
-      transform: translateX(-50%) translateY(0) !important;
-    }
-
-    .di {
-      white-space: normal !important;
-      padding: 0.6rem 1rem !important;
-    }
+  nav:not(:has(.nav-toggle)) .di {
+    white-space: normal !important;
+    padding: 0.6rem 1rem !important;
   }
 }
 /* 🚫 REMOVE ACCIDENTAL UNDERLINES FROM DROPDOWN MENU ENTRIES */
@@ -460,6 +457,7 @@ padding-top: 130px !important; /* Pushes home content down so it doesn't hide un
 
 /* ── SITENAV (multi-page static pages) ── */
 #sitenav{position:fixed;top:0;left:0;right:0;z-index:200;height:var(--nav-h);display:flex;align-items:center;padding:0 1.4rem;background:rgba(9,6,6,0.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(212,175,55,0.22);gap:1.4rem}
+#sitenav a{text-decoration:none}
 #sitenav .brand{font-family:'Cormorant Garamond',serif;font-size:1.18rem;font-weight:700;color:var(--gold);letter-spacing:.04em;white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;margin-right:auto;cursor:pointer}
 #sitenav .nl{margin-left:0}
 
@@ -470,20 +468,22 @@ padding-top: 130px !important; /* Pushes home content down so it doesn't hide un
 .nav-toggle.open span:nth-child(2){opacity:0;transform:scaleX(0)}
 .nav-toggle.open span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
 
-/* ── MOBILE NAV (static pages) ── */
-@media(max-width:740px){
-  #sitenav .nav-toggle{display:flex}
-  #sitenav .nl{position:fixed;top:var(--nav-h);left:0;right:0;flex-direction:column;align-items:stretch;gap:0;background:rgba(8,2,18,0.97);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid rgba(212,175,55,0.14);padding:.6rem 0 1rem;max-height:0;overflow:hidden;transition:max-height .32s cubic-bezier(.4,0,.2,1);margin-left:0}
-  #sitenav .nl.open{max-height:520px}
-  #sitenav .nl li{width:100%}
-  #sitenav .nb{width:100%;justify-content:flex-start;padding:.8rem 1.4rem;font-size:.85rem;border-radius:0;border-bottom:1px solid rgba(212,175,55,0.06)}
-  #sitenav .dw{position:static}
-  #sitenav .dm{position:static;display:none;width:100%;border-radius:0;border:none;border-top:1px solid rgba(212,175,55,0.1);box-shadow:none;background:rgba(212,175,55,0.04);padding:.3rem 0;opacity:1;transform:none;pointer-events:auto}
-  #sitenav .dm.open{display:block}
-  #sitenav .di{padding:.55rem 2rem;font-size:.8rem}
-  #sitenav .dl{padding:.5rem 2rem .2rem}
-  #sitenav .dw>.nb:first-child{flex:1}
-  #sitenav .dw-toggle{margin-left:auto;padding:.8rem 1.4rem !important}
+/* ── MOBILE NAV (static pages with hamburger toggle) ── */
+@media(max-width:768px){
+  #sitenav:has(.nav-toggle){height:var(--nav-h);flex-direction:row;padding:0 1.2rem;gap:.8rem}
+  #sitenav:has(.nav-toggle) .brand{width:auto;margin-right:auto;justify-content:flex-start}
+  #sitenav:has(.nav-toggle) .nav-toggle{display:flex}
+  #sitenav:has(.nav-toggle) .nl{display:none;margin-left:0;padding:0}
+  #sitenav:has(.nav-toggle) .nl.open{display:flex;position:fixed;top:var(--nav-h);left:0;right:0;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;max-height:calc(100dvh - var(--nav-h));overflow-y:auto;padding:.6rem 0 1rem;background:rgba(8,2,18,0.98);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid rgba(212,175,55,0.14)}
+  #sitenav:has(.nav-toggle) .nl li{width:100%}
+  #sitenav:has(.nav-toggle) .nb{display:inline-flex;width:100%;justify-content:flex-start;padding:.8rem 1.4rem;font-size:.85rem;border-radius:0;border-bottom:1px solid rgba(212,175,55,0.06)}
+  #sitenav:has(.nav-toggle) .dw{position:static;display:flex;flex-wrap:wrap}
+  #sitenav:has(.nav-toggle) .dw>a,#sitenav:has(.nav-toggle) .dw>.nb:first-child{width:calc(100% - 56px);flex:1}
+  #sitenav:has(.nav-toggle) .dw-toggle{width:56px;margin-left:auto;justify-content:center;padding:.8rem 0 !important}
+  #sitenav:has(.nav-toggle) .dm{position:static;display:none;left:auto;right:auto;transform:none;width:100%;min-width:0;max-width:none;flex-basis:100%;max-height:280px;overflow-y:auto;border-radius:0;border:none;border-top:1px solid rgba(212,175,55,0.1);box-shadow:none;background:rgba(212,175,55,0.04);padding:.3rem 0;opacity:1;pointer-events:auto}
+  #sitenav:has(.nav-toggle) .dm.open{display:block;transform:none}
+  #sitenav:has(.nav-toggle) .di{padding:.55rem 2rem;font-size:.8rem;white-space:normal}
+  #sitenav:has(.nav-toggle) .dl{padding:.5rem 2rem .2rem}
 }
 
 /* ── PAGE HERO (inner / legal pages) ── */
