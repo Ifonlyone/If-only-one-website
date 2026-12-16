@@ -24,20 +24,7 @@
     <li class="dw">
       <a class="nb" href="/articles/" style="padding-right:.3rem">Articles</a><button class="nb dw-toggle" onclick="tdd('ddar')" aria-label="Articles submenu" style="padding:.38rem .3rem;font-size:.7rem">▾</button>
       <div class="dm wide" id="ddar">
-        <div class="dl">✦ New</div>
-        <a class="di hl" href="/articles/no_judgement">Dear Believer, God is NOT going to judge you. — Bradford Smith</a>
-        <div class="dl">Recent</div>
-        <a class="di" href="/articles/bearded_one">An Essay on Love and the Bearded One — Bradford Smith</a>
-        <a class="di" href="/articles/autismblessing">The Blessing of Autism? — Bradford Smith</a>
-        <a class="di" href="/articles/theology-really-good-tuesday">The Theology of a Really Good Tuesday — Summer Martin</a>
-        <a class="di" href="/articles/resteasychristian">Rest Easy, Christian, There is no Apostasy — Bradford Smith</a>
-        <a class="di" href="/articles/sunday-home-group">Sunday Home Group — Narayan Rabindranath</a>
-        <a class="di" href="/articles/islam_wicked_problem">Islam is a Wicked Problem — Bradford Smith</a>
-        <a class="di" href="/articles/navigators">The Navigators and Other Things That Are Not the Church</a>
-        <a class="di" href="/articles/">What makes waiting so hard? Me.</a>
-        <div style="padding:.5rem 1rem;border-top:1px solid rgba(212,175,55,0.15);margin-top:.3rem">
-          <a class="di" href="/articles/" style="color:var(--gold);font-size:.72rem;letter-spacing:.08em">View all articles →</a>
-        </div>
+        <a class="di" href="/articles/" style="color:var(--gold)">View all articles →</a>
       </div>
     </li>
     <li><a class="nb" href="/contact/">Contact</a></li>
@@ -122,5 +109,6 @@
 function tdd(id){const el=document.getElementById(id),was=el.classList.contains('open');document.querySelectorAll('.dm').forEach(m=>m.classList.remove('open'));if(!was)el.classList.add('open');}
 document.addEventListener('click',e=>{if(!e.target.closest('.dw'))document.querySelectorAll('.dm').forEach(m=>m.classList.remove('open'));});
 </script>
+<script src="/articles-menu.js" defer></script>
 </body>
 </html>

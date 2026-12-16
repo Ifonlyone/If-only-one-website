@@ -451,6 +451,35 @@ textarea.fi{height:130px;resize:vertical}
 .di, .di *, .di a {
   text-decoration: none !important;
 }
+.di-item {
+  display: flex;
+  align-items: center;
+}
+.di-thumb {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 3px;
+  margin-right: 0.5rem;
+  flex-shrink: 0;
+  vertical-align: middle;
+  border: 1px solid rgba(212, 175, 55, 0.2);
+}
+.di-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dm-footer {
+  padding: 0.5rem 1rem;
+  border-top: 1px solid rgba(212, 175, 55, 0.15);
+  margin-top: 0.3rem;
+}
+.dm-footer .di {
+  color: var(--gold);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+}
 
 /* ── LEGAL PAGES — additional variables ── */
 :root{--nav-h:66px;--text:#F5F5F7}
