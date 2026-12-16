@@ -74,10 +74,8 @@
       {
         title: "What makes waiting so hard? Me.",
         author: "Summer Martin",
-        href: "/articles/#what-makes-waiting-so-hard--me",
-        articleId: "what-makes-waiting-so-hard--me",
-        thumb:
-          "https://images.squarespace-cdn.com/content/v1/61a5330be0560757006d218c/1769794341346-A73V5LY93JNI9NET0QFZ/Picture1.png",
+        href: "/articles/waiting",
+        thumb: "/articles/waiting/cover.webp",
       },
       {
         title: "Vacuuming the Red Carpet - a Paen for the Sma…",
