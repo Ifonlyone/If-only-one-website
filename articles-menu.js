@@ -121,10 +121,10 @@
         menuTitle: "Vacuuming the Red Carpet - a Paen for the Sma\u2026",
         author: "Bradford Smith",
         date: "16 Jan 2026",
-        href: "/articles/#vacuuming-the-red-carpet---a-paen-for-th",
-        articleId: "vacuuming-the-red-carpet---a-paen-for-th",
-        thumb:
-          "https://images.squarespace-cdn.com/content/v1/61a5330be0560757006d218c/1768582418611-WP58PNT0THQBUGPA1D5M/db7bf9b8-2975-4347-917a-102f19f042a0.jpg",
+        href: "/articles/red-carpet",
+        thumb: "/articles/red-carpet/cover.webp",
+        thumbAlt:
+          "Vacuuming the Red Carpet - a Paen for the Small Church Pastor cover",
       },
       {
         title:
