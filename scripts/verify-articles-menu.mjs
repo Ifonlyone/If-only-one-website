@@ -28,6 +28,7 @@ const ROOT = process.env.SITE_ROOT
 const ARTICLES_MENU_PATH = path.join(ROOT, "articles-menu.js");
 const API_APP_PATH = path.join(ROOT, "artifacts/api-server/src/app.ts");
 const ARTICLES_INDEX_PATH = path.join(ROOT, "articles/index.html");
+const HOME_INDEX_PATH = path.join(ROOT, "index.html");
 
 const IGNORED_DIRS = new Set([
   "node_modules",
@@ -50,6 +51,9 @@ function loadArticlesMenu(filePath) {
     readyState: "loading",
     addEventListener() {},
     getElementById() {
+      return null;
+    },
+    querySelector() {
       return null;
     },
   };
@@ -197,7 +201,11 @@ function main() {
     ["featured", menu.featured],
     ["recent", menu.recent],
   ];
+  if (menu.archive !== undefined) {
+    sections.push(["archive", menu.archive]);
+  }
 
+  const featuredFiles = new Set();
   let checkedEntries = 0;
   let checkedLocalThumbs = 0;
   let skippedExternalThumbs = 0;
@@ -211,6 +219,19 @@ function main() {
     items.forEach((item, index) => {
       checkedEntries += 1;
       const label = `${sectionName}[${index}] (${item?.title || "untitled"})`;
+
+      // Validate catalog metadata needed by the listing and homepage featured card
+      if (!item?.date || typeof item.date !== "string" || !item.date.trim()) {
+        errors.push(`${label}: missing or invalid date`);
+      }
+      if (sectionName === "featured") {
+        if (!item?.summary || typeof item.summary !== "string" || !item.summary.trim()) {
+          errors.push(`${label}: featured entry missing summary`);
+        }
+        if (!item?.pullQuote || typeof item.pullQuote !== "string" || !item.pullQuote.trim()) {
+          errors.push(`${label}: featured entry missing pullQuote`);
+        }
+      }
 
       // Validate href
       if (!item?.href || typeof item.href !== "string") {
@@ -228,8 +249,11 @@ function main() {
 
         if (!routeCheck.ok) {
           errors.push(`${label}: broken href "${item.href}" (${routeCheck.reason})`);
-        } else if (hash) {
-          if (routeCheck.resolvedFile.endsWith(".html")) {
+        } else {
+          if (sectionName === "featured") {
+            featuredFiles.add(routeCheck.resolvedFile);
+          }
+          if (hash && routeCheck.resolvedFile.endsWith(".html")) {
             const targetHtml = readHtml(routeCheck.resolvedFile);
             const hasDirectId = htmlContainsId(targetHtml, hash);
             const hasPageId = htmlContainsId(targetHtml, `pg-${hash}`);
@@ -300,6 +324,8 @@ function main() {
   const ddarRegex = /\bid=(["'])ddar\1/;
   const scriptRegex =
     /<script\b[^>]*\bsrc=(["'])\/articles-menu\.js(?:\?[^"']*)?\1[^>]*>/i;
+  const staleNewTagRegex =
+    /<[^>]*\bclass=(["'])[^"']*\bart-tag\b[^"']*\1[^>]*>[\s\S]*?\bNew\s+Article\b[\s\S]*?<\/[^>]+>/i;
 
   for (const filePath of htmlFiles) {
     const rel = path.relative(ROOT, filePath);
@@ -320,6 +346,32 @@ function main() {
         `${rel}: has <nav> but is missing <script src="/articles-menu.js">`,
       );
     }
+    if (!featuredFiles.has(filePath) && staleNewTagRegex.test(html)) {
+      errors.push(
+        `${rel}: non-featured article page has a hardcoded "New Article" label in .art-tag`,
+      );
+    }
+  }
+
+  // --- 2b. Check shared listing & homepage featured slide mount points ---
+  if (fs.existsSync(ARTICLES_INDEX_PATH)) {
+    const articlesHtml = readHtml(ARTICLES_INDEX_PATH);
+    if (!htmlContainsId(articlesHtml, "articles-list")) {
+      errors.push('articles/index.html: missing #articles-list container (id="articles-list")');
+    }
+  } else {
+    errors.push("articles/index.html: file not found");
+  }
+
+  if (fs.existsSync(HOME_INDEX_PATH)) {
+    const homeHtml = readHtml(HOME_INDEX_PATH);
+    if (!htmlContainsId(homeHtml, "featured-article-slide")) {
+      errors.push(
+        'index.html: missing #featured-article-slide container (id="featured-article-slide")',
+      );
+    }
+  } else {
+    errors.push("index.html: file not found");
   }
 
   // --- 3. Report results ---
