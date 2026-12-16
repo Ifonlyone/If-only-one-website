@@ -7,7 +7,8 @@
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
-    "verify:articles-menu": "node scripts/verify-articles-menu.mjs"
+    "verify:articles-menu": "node scripts/verify-articles-menu.mjs",
+    "verify:articles-menu:external": "node scripts/verify-articles-menu.mjs --check-external"
   },
   "private": true,
   "devDependencies": {

@@ -7,12 +7,15 @@
  *    resolves to an existing static file/page or explicit Express route in
  *    artifacts/api-server/src/app.ts (including #hash targets and articleId).
  * 2. Every local thumbnail path in articles-menu.js points to an existing file.
+ *    With --check-external, external thumbnail URLs are also verified via HTTP
+ *    HEAD/GET requests to confirm they return HTTP 200.
  * 3. Every site HTML page containing a <nav> element includes both the #ddar
  *    container and the /articles-menu.js script tag.
  *
  * Usage:
  *   pnpm run verify:articles-menu
- *   node scripts/verify-articles-menu.mjs
+ *   pnpm run verify:articles-menu:external
+ *   node scripts/verify-articles-menu.mjs [--check-external] [--timeout <ms>] [--retries <n>] [--concurrency <n>]
  */
 
 import fs from "node:fs";
@@ -175,7 +178,219 @@ function isExternalUrl(value) {
   return /^https?:\/\//i.test(value);
 }
 
-function main() {
+const DEFAULT_EXTERNAL_TIMEOUT_MS = 10_000;
+const DEFAULT_EXTERNAL_RETRIES = 2;
+const DEFAULT_EXTERNAL_CONCURRENCY = 6;
+const HEAD_FALLBACK_STATUSES = new Set([400, 403, 405, 501]);
+const TRANSIENT_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+
+function parseNonNegativeInt(raw, flagName, { min = 0 } = {}) {
+  const num = Number(raw);
+  if (!Number.isInteger(num) || num < min) {
+    throw new Error(`Invalid value for ${flagName}: "${raw}" (expected integer >= ${min})`);
+  }
+  return num;
+}
+
+function parseCliArgs(argv) {
+  const envTimeout = process.env.EXTERNAL_CHECK_TIMEOUT_MS;
+  const envRetries = process.env.EXTERNAL_CHECK_RETRIES;
+  const envConcurrency = process.env.EXTERNAL_CHECK_CONCURRENCY;
+
+  const options = {
+    checkExternal: false,
+    timeoutMs: envTimeout
+      ? parseNonNegativeInt(envTimeout, "EXTERNAL_CHECK_TIMEOUT_MS", { min: 1 })
+      : DEFAULT_EXTERNAL_TIMEOUT_MS,
+    retries: envRetries !== undefined && envRetries !== ""
+      ? parseNonNegativeInt(envRetries, "EXTERNAL_CHECK_RETRIES", { min: 0 })
+      : DEFAULT_EXTERNAL_RETRIES,
+    concurrency: envConcurrency
+      ? parseNonNegativeInt(envConcurrency, "EXTERNAL_CHECK_CONCURRENCY", { min: 1 })
+      : DEFAULT_EXTERNAL_CONCURRENCY,
+    help: false,
+  };
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--check-external") {
+      options.checkExternal = true;
+    } else if (arg === "-h" || arg === "--help") {
+      options.help = true;
+    } else if (arg === "--timeout" || arg.startsWith("--timeout=")) {
+      const value = arg.includes("=") ? arg.slice("--timeout=".length) : argv[++i];
+      options.timeoutMs = parseNonNegativeInt(value, "--timeout", { min: 1 });
+    } else if (arg === "--retries" || arg.startsWith("--retries=")) {
+      const value = arg.includes("=") ? arg.slice("--retries=".length) : argv[++i];
+      options.retries = parseNonNegativeInt(value, "--retries", { min: 0 });
+    } else if (arg === "--concurrency" || arg.startsWith("--concurrency=")) {
+      const value = arg.includes("=") ? arg.slice("--concurrency=".length) : argv[++i];
+      options.concurrency = parseNonNegativeInt(value, "--concurrency", { min: 1 });
+    } else {
+      throw new Error(`Unknown option: "${arg}"`);
+    }
+  }
+
+  return options;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchStatusWithTimeout(url, method, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      method,
+      redirect: "follow",
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; ArticlesMenuVerifier/1.0)",
+        Accept: "image/*,*/*;q=0.8",
+      },
+    });
+    if (response.body) {
+      response.body.cancel().catch(() => {});
+    }
+    return {
+      status: response.status,
+      statusText: response.statusText || "",
+      method,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function describeNetworkError(err) {
+  if (!err) return "unknown network error";
+  const cause = err.cause;
+  const code = cause?.code || err.code;
+  const message = cause?.message || err.message || String(err);
+  if (code && !message.includes(code)) {
+    return `${code}: ${message}`;
+  }
+  return message;
+}
+
+async function checkExternalThumbnailUrl(url, { timeoutMs, retries }) {
+  const maxAttempts = retries + 1;
+  let lastResult = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      let res = await fetchStatusWithTimeout(url, "HEAD", timeoutMs);
+      if (HEAD_FALLBACK_STATUSES.has(res.status)) {
+        res = await fetchStatusWithTimeout(url, "GET", timeoutMs);
+      }
+
+      if (res.status === 200) {
+        return { ok: true, status: 200, method: res.method, attempts: attempt };
+      }
+
+      lastResult = {
+        ok: false,
+        kind: "http",
+        status: res.status,
+        statusText: res.statusText,
+        method: res.method,
+        attempts: attempt,
+      };
+
+      if (!TRANSIENT_HTTP_STATUSES.has(res.status)) {
+        return lastResult;
+      }
+    } catch (err) {
+      const isTimeout = err?.name === "AbortError" || err?.name === "TimeoutError";
+      lastResult = {
+        ok: false,
+        kind: isTimeout ? "timeout" : "network",
+        detail: isTimeout ? `timed out after ${timeoutMs}ms` : describeNetworkError(err),
+        attempts: attempt,
+      };
+    }
+
+    if (attempt < maxAttempts) {
+      await sleep(300 * attempt);
+    }
+  }
+
+  return lastResult;
+}
+
+async function verifyExternalThumbnails(entries, { timeoutMs, retries, concurrency }) {
+  const labelsByUrl = new Map();
+  for (const { label, url } of entries) {
+    if (!labelsByUrl.has(url)) {
+      labelsByUrl.set(url, []);
+    }
+    labelsByUrl.get(url).push(label);
+  }
+
+  const urls = Array.from(labelsByUrl.keys());
+  const resultsByUrl = new Map();
+  let nextIndex = 0;
+
+  async function worker() {
+    while (nextIndex < urls.length) {
+      const url = urls[nextIndex++];
+      const result = await checkExternalThumbnailUrl(url, { timeoutMs, retries });
+      resultsByUrl.set(url, result);
+    }
+  }
+
+  const workerCount = Math.min(concurrency, urls.length);
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+  const errors = [];
+  for (const [url, labels] of labelsByUrl.entries()) {
+    const result = resultsByUrl.get(url);
+    if (result.ok) continue;
+
+    for (const label of labels) {
+      if (result.kind === "http") {
+        const statusDesc = result.statusText
+          ? `HTTP ${result.status} ${result.statusText}`
+          : `HTTP ${result.status}`;
+        errors.push(
+          `${label}: external thumbnail returned ${statusDesc} (${result.method}) for "${url}"`,
+        );
+      } else if (result.kind === "timeout") {
+        errors.push(
+          `${label}: external thumbnail request ${result.detail} after ${result.attempts} attempt(s) for "${url}"`,
+        );
+      } else {
+        errors.push(
+          `${label}: external thumbnail network error (${result.detail}) after ${result.attempts} attempt(s) for "${url}"`,
+        );
+      }
+    }
+  }
+
+  return { errors, uniqueUrls: urls.length };
+}
+
+async function main() {
+  let options;
+  try {
+    options = parseCliArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`FAIL: ${err.message}`);
+    console.error(
+      "Usage: node scripts/verify-articles-menu.mjs [--check-external] [--timeout <ms>] [--retries <n>] [--concurrency <n>]",
+    );
+    process.exit(1);
+  }
+
+  if (options.help) {
+    console.log(
+      "Usage: node scripts/verify-articles-menu.mjs [--check-external] [--timeout <ms>] [--retries <n>] [--concurrency <n>]",
+    );
+    process.exit(0);
+  }
+
   const errors = [];
   const htmlCache = new Map();
 
@@ -206,9 +421,10 @@ function main() {
   }
 
   const featuredFiles = new Set();
+  const externalThumbsToCheck = [];
   let checkedEntries = 0;
   let checkedLocalThumbs = 0;
-  let skippedExternalThumbs = 0;
+  let externalThumbCount = 0;
 
   for (const [sectionName, items] of sections) {
     if (!Array.isArray(items)) {
@@ -285,9 +501,10 @@ function main() {
         if (typeof item.thumb !== "string") {
           errors.push(`${label}: thumb must be a string`);
         } else if (isExternalUrl(item.thumb)) {
-          skippedExternalThumbs += 1;
+          externalThumbCount += 1;
           try {
             new URL(item.thumb);
+            externalThumbsToCheck.push({ label, url: item.thumb });
           } catch {
             errors.push(`${label}: malformed external thumb URL "${item.thumb}"`);
           }
@@ -374,6 +591,14 @@ function main() {
     errors.push("index.html: file not found");
   }
 
+  // --- 2c. Optional live HTTP check for external thumbnails ---
+  let verifiedExternalThumbs = 0;
+  if (options.checkExternal && externalThumbsToCheck.length > 0) {
+    const extResult = await verifyExternalThumbnails(externalThumbsToCheck, options);
+    verifiedExternalThumbs = externalThumbsToCheck.length;
+    errors.push(...extResult.errors);
+  }
+
   // --- 3. Report results ---
   if (errors.length > 0) {
     console.error(`Articles menu verification failed with ${errors.length} error(s):\n`);
@@ -384,13 +609,20 @@ function main() {
     process.exit(1);
   }
 
+  const externalSummary = options.checkExternal
+    ? `${verifiedExternalThumbs} external thumbnails verified HTTP 200`
+    : `${externalThumbCount} external thumbnails syntax-checked; pass --check-external to verify live URLs`;
+
   console.log("Articles menu verification passed.");
   console.log(
-    `  - Checked ${checkedEntries} menu entries (${checkedLocalThumbs} local thumbnails, ${skippedExternalThumbs} external thumbnails)`,
+    `  - Checked ${checkedEntries} menu entries (${checkedLocalThumbs} local thumbnails, ${externalSummary})`,
   );
   console.log(
     `  - Checked ${navPageCount} HTML pages with a navigation bar (${nonNavPageCount} non-nav HTML page(s) skipped)`,
   );
 }
 
-main();
+main().catch((err) => {
+  console.error(`FAIL: Unexpected error during verification: ${err?.message || err}`);
+  process.exit(1);
+});
